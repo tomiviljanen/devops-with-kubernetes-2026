@@ -38,4 +38,4 @@
 - [3.2.](https://github.com/tomiviljanen/devops-with-kubernetes-2026/tree/3.2/log_output)
 - [3.3.](https://github.com/tomiviljanen/devops-with-kubernetes-2026/tree/3.3/log_output)
 - [3.4.](https://github.com/tomiviljanen/devops-with-kubernetes-2026/tree/3.4/pingpong)
-
+- [3.5.](https://github.com/tomiviljanen/devops-with-kubernetes-2026/tree/3.5/the_project)
