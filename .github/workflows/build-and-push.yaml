@@ -1,8 +1,7 @@
 name: Build and Push
 
 on:
-  push:
-    branches: [main]
+  push: {}
 
 permissions:
   contents: read
@@ -79,10 +78,14 @@ jobs:
 
       - name: Deploy
         run: |-
+          TARGET_NS="${GITHUB_REF#refs/heads/}"
           cd the_project
+          kubectl create namespace "$TARGET_NS" || true
+          kubectl config set-context --current --namespace="$TARGET_NS"
+          kustomize edit set namespace "$TARGET_NS"
           kustomize edit set image \
             "${{ env.REGISTRY }}/${{ env.PROJECT_ID }}/${{ env.REPOSITORY }}/${{ env.FRONTEND_IMAGE }}=${{ env.FRONTEND_IMG }}" \
             "${{ env.REGISTRY }}/${{ env.PROJECT_ID }}/${{ env.REPOSITORY }}/${{ env.BACKEND_IMAGE }}=${{ env.BACKEND_IMG }}"
           kustomize build . | kubectl apply -f -
-          kubectl rollout status deployment/${{ env.SERVICE }} -n ${{ env.NAMESPACE }}
-          kubectl get services -n ${{ env.NAMESPACE }} -o wide
+          kubectl rollout status deployment/${{ env.SERVICE }} -n "$TARGET_NS"
+          kubectl get services -n "$TARGET_NS" -o wide
