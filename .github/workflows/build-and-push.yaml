@@ -79,6 +79,9 @@ jobs:
       - name: Deploy
         run: |-
           TARGET_NS="${GITHUB_REF#refs/heads/}"
+          if [ "$TARGET_NS" = "main" ]; then
+            TARGET_NS="project"
+          fi
           cd the_project
           kubectl create namespace "$TARGET_NS" || true
           kubectl config set-context --current --namespace="$TARGET_NS"
