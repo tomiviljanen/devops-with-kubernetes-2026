@@ -1,0 +1,87 @@
+name: Build and Push
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write  # enable Workload Identity Federation
+
+env:
+  PROJECT_ID: ${{ secrets.GKE_PROJECT }}
+  GKE_CLUSTER: dwk-cluster
+  GKE_ZONE: europe-north1-b
+  REGISTRY: europe-west1-docker.pkg.dev
+  REPOSITORY: theproject
+  FRONTEND_IMAGE: theproject
+  BACKEND_IMAGE: backend
+  SERVICE: the-project
+  NAMESPACE: project
+  BRANCH: ${{ github.ref_name }}
+
+jobs:
+  build:
+    name: Build and push app
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: google cloud auth
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: "${{ secrets.WORKLOAD_IDENTITY_PROVIDER }}"
+          service_account: "${{ secrets.SERVICE_ACCOUNT }}"
+
+      - name: 'Set up Cloud SDK'
+        uses: google-github-actions/setup-gcloud@v3
+
+      - name: Authenticate to Artifact Registry
+        run: gcloud --quiet auth configure-docker $REGISTRY
+
+      - name: 'Get GKE credentials'
+        uses: 'google-github-actions/get-gke-credentials@v3'
+        with:
+          cluster_name: '${{ env.GKE_CLUSTER }}'
+          project_id: '${{ env.PROJECT_ID }}'
+          location: '${{ env.GKE_ZONE }}'
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Set image tags
+        run: |
+          BASE_URL="$REGISTRY/$PROJECT_ID/$REPOSITORY"
+          TAG="$BRANCH-$GITHUB_SHA"
+          echo "FRONTEND_IMG=$BASE_URL/$FRONTEND_IMAGE:$TAG" >> $GITHUB_ENV
+          echo "BACKEND_IMG=$BASE_URL/$BACKEND_IMAGE:$TAG" >> $GITHUB_ENV
+
+      - name: Build and push app image
+        uses: docker/build-push-action@v6
+        with:
+          context: the_project/app
+          file: the_project/app/Dockerfile
+          push: true
+          tags: ${{ env.FRONTEND_IMG }}
+
+      - name: Build and push backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: the_project/backend
+          file: the_project/backend/Dockerfile
+          push: true
+          tags: ${{ env.BACKEND_IMG }}
+
+      - name: Set up Kustomize
+        uses: imranismail/setup-kustomize@v3
+
+      - name: Deploy
+        run: |-
+          cd the_project
+          kustomize edit set image \
+            "${{ env.REGISTRY }}/${{ env.PROJECT_ID }}/${{ env.REPOSITORY }}/${{ env.FRONTEND_IMAGE }}=${{ env.FRONTEND_IMG }}" \
+            "${{ env.REGISTRY }}/${{ env.PROJECT_ID }}/${{ env.REPOSITORY }}/${{ env.BACKEND_IMAGE }}=${{ env.BACKEND_IMG }}"
+          kustomize build . | kubectl apply -f -
+          kubectl rollout status deployment/${{ env.SERVICE }} -n ${{ env.NAMESPACE }}
+          kubectl get services -n ${{ env.NAMESPACE }} -o wide
