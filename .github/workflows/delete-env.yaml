@@ -40,6 +40,6 @@ jobs:
 
       - name: Delete namespace
         run: |
-          TARGET_NS="${GITHUB_REF#refs/heads/}"
+          TARGET_NS="${{ github.event.ref }}"
           echo "Deleting namespace: $TARGET_NS"
           kubectl delete namespace "$TARGET_NS" --ignore-not-found
