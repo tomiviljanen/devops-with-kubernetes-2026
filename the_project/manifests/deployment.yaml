@@ -22,6 +22,13 @@ spec:
       containers:
       - image: europe-west1-docker.pkg.dev/dwk-gke-514813/theproject/theproject:latest
         name: the-project
+        resources:
+          requests:
+            cpu: "50m"
+            memory: "64Mi"
+          limits:
+            cpu: "200m"
+            memory: "256Mi"
         volumeMounts: # Mount volume
           - name: shared-volume
             mountPath: /usr/src/app/files
@@ -48,6 +55,13 @@ spec:
 
       - image: europe-west1-docker.pkg.dev/dwk-gke-514813/theproject/backend:latest
         name: backend
+        resources:
+          requests:
+            cpu: "50m"
+            memory: "64Mi"
+          limits:
+            cpu: "200m"
+            memory: "256Mi"
         env:
         - name: PORT
           value: "8080"
