@@ -42,3 +42,29 @@
 - [3.6.](https://github.com/tomiviljanen/devops-with-kubernetes-2026/tree/3.6/the_project)
 - [3.7.](https://github.com/tomiviljanen/devops-with-kubernetes-2026/tree/3.7/the_project)
 - [3.8.](https://github.com/tomiviljanen/devops-with-kubernetes-2026/tree/3.8/the_project)
+- [3.9.](https://github.com/tomiviljanen/devops-with-kubernetes-2026/tree/3.9)
+
+### 3.9. DBaaS vs DIY
+*DBaaS pros*
+- Easy to provision
+- Low maintenance (provider will handle)
+- Easier to configure access via cloud provider
+ - Networking and Security
+- Automated backups and simpler recovery process\
+
+*DBaaS cons*
+- Vendor lock in
+- Less configuration options
+ - If needed for something very specific
+-  Higher costs per unit
+
+*DIY pros*
+- Lower inftastructure cost
+- No vendor lock in
+- Complete configuration control
+
+*DIY cons*
+- Cost cost comes in maintenance and people
+- Manual backup and restore
+- Harder setup and provision
+- Easier possible direct access
