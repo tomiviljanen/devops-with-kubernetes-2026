@@ -5,3 +5,7 @@
 - push to github.
 - `kubectl get gateway -n project my-gateway`
 - Access from given ip
+
+
+## Logs from wiki todo cronjob
+![logs](./image.png)

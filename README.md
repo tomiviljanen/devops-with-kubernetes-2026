@@ -45,6 +45,7 @@
 - [3.9.](https://github.com/tomiviljanen/devops-with-kubernetes-2026/tree/3.9)
 - [3.10.](https://github.com/tomiviljanen/devops-with-kubernetes-2026/tree/3.10/the_project)
 - [3.11.](https://github.com/tomiviljanen/devops-with-kubernetes-2026/tree/3.11/the_project)
+- [3.12.](https://github.com/tomiviljanen/devops-with-kubernetes-2026/tree/3.12/the_project)
 
 ### 3.9. DBaaS vs DIY
 *DBaaS pros*
