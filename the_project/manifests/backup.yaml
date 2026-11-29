@@ -1,0 +1,54 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: backup
+  namespace: project
+spec:
+  schedule: "0 0 * * *"
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        spec:
+          restartPolicy: Never
+          volumes:
+            - name: gcp-key
+              secret:
+                secretName: storage-sa-key
+          containers:
+          - name: backup
+            image: google/cloud-sdk:slim
+            imagePullPolicy: IfNotPresent
+            env:
+                - name: PGHOST
+                  value: postgres-service
+                - name: PGUSER
+                  value: postgres
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: project-secret
+                      key: POSTGRES_PASSWORD
+                - name: PGDATABASE
+                  valueFrom:
+                    configMapKeyRef:
+                      name: project-configmap
+                      key: POSTGRES_DB
+                - name: KEY_FILE
+                  value: /etc/gcp/key.json
+            volumeMounts:
+                - name: gcp-key
+                  mountPath: /etc/gcp
+                  readOnly: true
+
+            command:
+            - /bin/sh
+            - -c
+            - |
+              set -e
+              apt-get update -qq && apt-get install -y -qq postgresql-client >/dev/null
+              gcloud auth activate-service-account --key-file="$KEY_FILE" --quiet
+              FILE="dump-$(date -u +%F-%H%M).sql"
+              pg_dump > "$FILE"
+              gcloud storage cp "$FILE" "gs://pg_backup_tomi/"
+

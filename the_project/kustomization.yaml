@@ -10,3 +10,4 @@ resources:
   - manifests/cronjob.yaml
   - manifests/gateway.yaml
   - manifests/route.yaml
+  - manifests/backup.yaml
