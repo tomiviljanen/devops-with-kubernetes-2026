@@ -14,9 +14,22 @@ spec:
         app: pingpong
     spec:
       containers:
-      - image: europe-west1-docker.pkg.dev/dwk-gke-514813/pingpong/pingpong:latest
+      - image: pingpong
         name: pingpong
-        imagePullPolicy: Always
+        imagePullPolicy: Never
         env:
         - name: PORT
           value: "3000"
+        resources:
+          requests:
+            cpu: "50m"
+            memory: "64Mi"
+          limits:
+            cpu: "200m"
+            memory: "256Mi"
+        readinessProbe:
+          initialDelaySeconds: 10
+          periodSeconds: 30
+          httpGet:
+            path: /health
+            port: 3000

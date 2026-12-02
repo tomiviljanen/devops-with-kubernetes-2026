@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"os"
 	"time"
@@ -39,7 +38,7 @@ func handler(v4 uuid.UUID) http.Handler {
 
 		resp, err := http.Get(countUrl)
 		if err != nil {
-			log.Fatalf("Failed to read url: %s", err)
+			http.Error(w, "Failed to read url", http.StatusInternalServerError)
 		}
 		defer resp.Body.Close()
 		body, err := io.ReadAll(resp.Body)
@@ -49,6 +48,17 @@ func handler(v4 uuid.UUID) http.Handler {
 	})
 }
 
+func healthHandler() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		resp, err := http.Get(countUrl)
+		if err != nil || resp.StatusCode >= 400 {
+			http.Error(w, "Not ready", http.StatusInternalServerError)
+			return
+		}
+		resp.Body.Close()
+		w.WriteHeader(http.StatusOK)
+	}
+}
 func main() {
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -58,6 +68,7 @@ func main() {
 	v4 := uuid.New()
 
 	http.Handle("/", handler(v4))
+	http.Handle("/health", healthHandler())
 
 	http.ListenAndServe(fmt.Sprintf(":%s", port), nil)
 

@@ -1,4 +1,16 @@
 apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-pvc
+  namespace: exercises
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 500Mi
+---
+apiVersion: v1
 kind: Service
 metadata:
   name: postgres-service
@@ -35,19 +47,17 @@ spec:
           value: "password"
         - name: POSTGRES_DB
           value: "pingpong_db"
-        - name: PGDATA
-          value: /var/lib/postgresql/data/pgdata
         ports:
         - containerPort: 5432
         volumeMounts:
         - name: postgres-data
-          mountPath: /var/lib/postgresql/data
+          mountPath: /var/lib/postgresql
   volumeClaimTemplates:
   - metadata:
       name: postgres-data
     spec:
       accessModes: ["ReadWriteOnce"]
-      storageClassName: standard-rwo
+      storageClassName: local-path
       resources:
         requests:
-          storage: 1Gi
+          storage: 500Mi

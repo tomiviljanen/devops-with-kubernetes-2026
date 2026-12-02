@@ -71,3 +71,6 @@
 - Manual backup and restore
 - Harder setup and provision
 - Easier possible direct access
+
+## Chapter 5
+- [4.1.](https://github.com/tomiviljanen/devops-with-kubernetes-2026/tree/4.1/pingpong)

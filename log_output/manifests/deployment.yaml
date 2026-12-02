@@ -18,20 +18,19 @@ spec:
         configMap:
           name: log-output-configmap
       containers:
-#      - image: randomhash
-#        imagePullPolicy: Never
-#        name: randomhash
-#        volumeMounts: # Mount volume
-#          - name: shared-volume
-#            mountPath: /usr/src/app/files
-#        env:
-#        - name: OUTPUT_DIR
-#          value: "/usr/src/app/files/"
-      - image: europe-west1-docker.pkg.dev/dwk-gke-514813/randomhash/randomhash:latest
+      - image: randomhash-server
         name: randomhash-server
+        imagePullPolicy: Never
         volumeMounts:
           - name: messages
             mountPath: /usr/src/app/files
+        resources:
+          requests:
+            cpu: "50m"
+            memory: "64Mi"
+          limits:
+            cpu: "200m"
+            memory: "256Mi"
         env:
         - name: MOUNT_PATH
           value: "/usr/src/app/files/"
@@ -44,3 +43,4 @@ spec:
             configMapKeyRef:
               name: log-output-configmap
               key: MESSAGE
+       

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"log"
@@ -35,6 +36,7 @@ func handler() http.Handler {
 		var counter int
 		err := Db.QueryRow("UPDATE counters SET val = val + 1 WHERE id = $1 RETURNING val", 1).Scan(&counter)
 		if err != nil {
+			http.Error(w, "Could not query and update database", http.StatusInternalServerError)
 			log.Fatal(err)
 		}
 		numString := strconv.Itoa((counter))
@@ -47,10 +49,31 @@ func countHandler() http.Handler {
 		var counter int
 		err := Db.QueryRow("SELECT val from counters where id = $1", 1).Scan(&counter)
 		if err != nil {
-			log.Fatal(err)
+			log.Printf("Could not query database: %v", err)
+			http.Error(w, "Could not query database", http.StatusInternalServerError)
 		}
 		numString := strconv.Itoa((counter))
 		w.Write([]byte(numString))
+	})
+}
+
+func healthHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if Db == nil {
+			http.Error(w, "Database null", http.StatusInternalServerError)
+			return
+		}
+
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+
+		if err := Db.PingContext(ctx); err != nil {
+			log.Printf("Health check failed: %v", err)
+			http.Error(w, "Database not ready", http.StatusInternalServerError)
+			return
+		}
+
+		w.WriteHeader(http.StatusOK)
 	})
 }
 
@@ -91,6 +114,7 @@ func main() {
 	mux := http.NewServeMux()
 	mux.Handle("/", handler())
 	mux.Handle("/count", countHandler())
+	mux.Handle("/health", healthHandler())
 
 	addr := fmt.Sprintf(":%s", port)
 	log.Printf("Starting server on %s", addr)
