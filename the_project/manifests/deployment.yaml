@@ -20,8 +20,9 @@ spec:
         persistentVolumeClaim:
             claimName: shared-claim
       containers:
-      - image: europe-west1-docker.pkg.dev/dwk-gke-514813/theproject/theproject:latest
+      - image: the_project
         name: the-project
+        imagePullPolicy: Never
         resources:
           requests:
             cpu: "50m"
@@ -32,6 +33,18 @@ spec:
         volumeMounts: # Mount volume
           - name: shared-volume
             mountPath: /usr/src/app/files
+        readinessProbe:
+            initialDelaySeconds: 10 # Initial delay until the readiness is tested
+            periodSeconds: 5 # How often to test
+            httpGet:
+               path: /health
+               port: 3000
+        livenessProbe:
+            initialDelaySeconds: 20 # Initial delay until the liveness is tested
+            periodSeconds: 5 # How often to test
+            httpGet:
+               path: /health
+               port: 3000
         env:
         - name: PORT
           value: "3000"
@@ -47,14 +60,20 @@ spec:
             configMapKeyRef:
               name: project-configmap
               key: TODO_URL
-        - name: TEMPLATE_LOCATION
+        - name: INDEX_FILE
           valueFrom:
             configMapKeyRef:
               name: project-configmap
-              key: TEMPLATE_LOCATION
+              key: INDEX_FILE
+        - name: ERROR_FILE
+          valueFrom:
+            configMapKeyRef:
+              name: project-configmap
+              key: ERROR_FILE
 
-      - image: europe-west1-docker.pkg.dev/dwk-gke-514813/theproject/backend:latest
+      - image: backend
         name: backend
+        imagePullPolicy: Never
         resources:
           requests:
             cpu: "50m"
@@ -62,6 +81,12 @@ spec:
           limits:
             cpu: "200m"
             memory: "256Mi"
+        readinessProbe:
+            initialDelaySeconds: 10 # Initial delay until the readiness is tested
+            periodSeconds: 5 # How often to test
+            httpGet:
+               path: /health
+               port: 3000
         env:
         - name: PORT
           value: "8080"

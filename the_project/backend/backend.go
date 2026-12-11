@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -151,6 +152,26 @@ func connectWithRetry(connStr string) *sql.DB {
 	}
 }
 
+func healthHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if Db == nil {
+			http.Error(w, "Database null", http.StatusInternalServerError)
+			return
+		}
+
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+
+		if err := Db.PingContext(ctx); err != nil {
+			log.Printf("Health check failed: %v", err)
+			http.Error(w, "Database not ready", http.StatusInternalServerError)
+			return
+		}
+
+		w.WriteHeader(http.StatusOK)
+	})
+}
+
 func main() {
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -179,6 +200,7 @@ func main() {
 
 	mux.Handle("GET /todo", handleGet())
 	mux.Handle("POST /todo", handlePost())
+	mux.Handle("GET /health", healthHandler())
 
 	fmt.Printf("Server started in port: %s\n", port)
 	http.ListenAndServe(fmt.Sprintf(":%s", port), SimpleLogger(mux))

@@ -7,7 +7,8 @@ data:
   FILENAME: "todo.txt"
   PICTURE_URL: "https://picsum.photos/400"
   TODO_URL: "http://127.0.0.1:8080/todo"
-  TEMPLATE_LOCATION: "templates/index.html"
+  INDEX_FILE: "templates/index.html"
+  ERROR_FILE: "templates/error.html"
   POSTGRES_DB: "pingpong_db"
 ---
 apiVersion: v1

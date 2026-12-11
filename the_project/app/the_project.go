@@ -16,8 +16,6 @@ import (
 	"github.com/google/uuid"
 )
 
-var templates *template.Template
-
 type Message struct {
 	Text string `json:"text"`
 }
@@ -28,6 +26,10 @@ var (
 	downloadMutex sync.Mutex
 	lastUpdate    time.Time
 	imagePath     = getImagePath()
+	broken        = false
+
+	indexTemplate = initTemplates(os.Getenv("INDEX_FILE"))
+	errorTemplate = initTemplates(os.Getenv("ERROR_FILE"))
 )
 
 func getTodoUrl() string {
@@ -116,16 +118,16 @@ func getTodos() []string {
 	return filter(todos, func(s string) bool { return strings.TrimSpace(s) != "" })
 }
 
-func initTemplates() {
+func initTemplates(location string) *template.Template {
 	var err error
-	templateLocation := os.Getenv("TEMPLATE_LOCATION")
-	if templateLocation == "" {
-		log.Fatal("TEMPLATE_LOCATION missing")
+	if location == "" {
+		log.Fatalf("%s missing", location)
 	}
-	templates, err = template.ParseFiles(templateLocation)
+	tmpl, err := template.ParseFiles(location)
 	if err != nil {
 		log.Fatal(err)
 	}
+	return tmpl
 }
 
 type PageData struct {
@@ -134,11 +136,19 @@ type PageData struct {
 }
 
 func indexHandler(w http.ResponseWriter, r *http.Request) {
+	if broken {
+		err := errorTemplate.ExecuteTemplate(w, "error.html", nil)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+		return
+	}
+
 	data := PageData{
 		Port:  cmp.Or(os.Getenv("PORT"), "8080"),
 		Todos: getTodos(),
 	}
-	err := templates.ExecuteTemplate(w, "index.html", data)
+	err := indexTemplate.ExecuteTemplate(w, "index.html", data)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
@@ -195,6 +205,23 @@ func handleProject() http.Handler {
 	})
 }
 
+func breakHandler(w http.ResponseWriter, r *http.Request) {
+	log.Println("Breaking the app...")
+	broken = true
+	w.WriteHeader(http.StatusOK)
+}
+
+func healthHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if broken {
+			http.Error(w, "unhealthy", http.StatusInternalServerError)
+			return
+		}
+
+		w.WriteHeader(http.StatusOK)
+	})
+}
+
 func main() {
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -205,11 +232,11 @@ func main() {
 
 	// Start the background refresh loop
 	startBackgroundRefresh()
-	initTemplates()
-
 	http.Handle("/", SimpleLogger(http.HandlerFunc(indexHandler)))
 	http.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.Dir("./static"))))
 	http.Handle("/todo", handleProject())
+	http.Handle("/break", http.HandlerFunc(breakHandler))
+	http.Handle("/health", healthHandler())
 
 	fmt.Printf("Server started in port: %s with %s\n", port, appId.String())
 	http.ListenAndServe(fmt.Sprintf(":%s", port), nil)

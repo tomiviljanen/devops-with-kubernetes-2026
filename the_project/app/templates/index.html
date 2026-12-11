@@ -73,6 +73,15 @@
                 });
             }
         }
+
+        function breakApp() {
+            fetch('/break').then(() => {
+                location.reload();
+            }).catch(err => {
+                console.error(err);
+            });
+
+        }
     </script>
     <h1 style="text-align: center;">TODO APP</h1>
     <img src="static/image.jpg" alt="random image from picsum" />
@@ -89,6 +98,8 @@
         </div>
         {{end}}
     </div>
+    <button onclick="breakApp()">Break</button>
+
 </body>
 
 </html>
