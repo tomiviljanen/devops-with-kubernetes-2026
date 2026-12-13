@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
 	"time"
 	"unicode/utf8"
 
@@ -76,9 +77,15 @@ func SimpleLogger(next http.Handler) http.Handler {
 	})
 }
 
+type Todo struct {
+	ID   int    `json:"id"`
+	Todo string `json:"todo"`
+	Done bool   `json:"done"`
+}
+
 func handleGet() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		rows, err := Db.Query("SELECT todo from todo")
+		rows, err := Db.Query("SELECT id, todo, done from todo")
 		if err != nil {
 			log.Printf("Error querying todos: %v", err)
 			http.Error(w, "Could not query todos", http.StatusInternalServerError)
@@ -86,10 +93,10 @@ func handleGet() http.Handler {
 		}
 		defer rows.Close()
 
-		var todos []string
+		todos := []Todo{}
 		for rows.Next() {
-			var t string
-			if err := rows.Scan(&t); err != nil {
+			var t Todo
+			if err := rows.Scan(&t.ID, &t.Todo, &t.Done); err != nil {
 				log.Printf("Error scanning row: %v", err)
 				continue
 			}
@@ -102,9 +109,9 @@ func handleGet() http.Handler {
 			return
 		}
 
-		w.Header().Set("Content-Type", "text/plain")
-		for _, t := range todos {
-			w.Write([]byte(t + "\n"))
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(todos); err != nil {
+			log.Printf("Error encoding todos JSON: %v", err)
 		}
 	})
 }
@@ -123,7 +130,7 @@ func handlePost() http.Handler {
 			http.Error(w, "Could not save todo", http.StatusBadRequest)
 			return
 		}
-		_, err = Db.Exec("INSERT INTO todo (todo) VALUES ($1)", todoText)
+		_, err = Db.Exec("INSERT INTO todo (todo, done) VALUES ($1, FALSE)", todoText)
 		if err != nil {
 			log.Printf("Error inserting into database: %v", err)
 			http.Error(w, "Could not save todo", http.StatusInternalServerError)
@@ -131,6 +138,36 @@ func handlePost() http.Handler {
 		}
 		w.WriteHeader(http.StatusCreated)
 		w.Write([]byte("Todo added successfully\n"))
+	})
+}
+
+func handlePut() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		if id == "" {
+			http.Error(w, "Missing todo id", http.StatusBadRequest)
+			return
+		}
+		if _, err := strconv.ParseInt(id, 10, 64); err != nil {
+			http.Error(w, "id is not a number", http.StatusBadRequest)
+			return
+		}
+
+		res, err := Db.ExecContext(r.Context(), "UPDATE todo SET done = TRUE WHERE id = $1", id)
+		if err != nil {
+			log.Printf("Error inserting into database: %v", err)
+			http.Error(w, "Could not save todo", http.StatusInternalServerError)
+			return
+		}
+
+		rowsAffected, err := res.RowsAffected()
+		if err == nil && rowsAffected == 0 {
+			http.Error(w, "Todo not found", http.StatusNotFound)
+			return
+		}
+
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte("Todo updated successfully\n"))
 	})
 }
 
@@ -172,6 +209,79 @@ func healthHandler() http.Handler {
 	})
 }
 
+func initializeTables(db *sql.DB) error {
+	expectedCols := map[string]bool{
+		"id":   true,
+		"todo": true,
+		"done": true,
+	}
+
+	rows, err := db.Query(`
+		SELECT column_name
+		FROM information_schema.columns
+		WHERE table_schema = current_schema()
+		  AND table_name = 'todo'
+	`)
+	if err != nil {
+		return fmt.Errorf("failed to inspect todo columns: %w", err)
+	}
+	defer rows.Close()
+
+	foundCols := make(map[string]bool)
+	colCount := 0
+	columnsMatch := true
+
+	for rows.Next() {
+		var colName string
+		if err := rows.Scan(&colName); err != nil {
+			return fmt.Errorf("failed to scan column name: %w", err)
+		}
+		colCount++
+		foundCols[colName] = true
+		if !expectedCols[colName] {
+			columnsMatch = false
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("error iterating columns: %w", err)
+	}
+
+	// If the table exists with extra, missing, or renamed columns, drop it first.
+	if colCount > 0 && (!columnsMatch || colCount != len(expectedCols)) {
+		if _, err := db.Exec(`DROP TABLE todo`); err != nil {
+			return fmt.Errorf("failed to drop mismatched todo table: %w", err)
+		}
+	}
+
+	createSQL := `
+		CREATE TABLE IF NOT EXISTS todo (
+			id SERIAL PRIMARY KEY,
+			todo TEXT,
+			done BOOLEAN
+		)
+	`
+	if _, err := db.Exec(createSQL); err != nil {
+		return fmt.Errorf("failed to create todo table: %w", err)
+	}
+
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM todo`).Scan(&count); err != nil {
+		return fmt.Errorf("failed to count rows in todo table: %w", err)
+	}
+
+	if count == 0 {
+		if _, err := db.Exec(`INSERT INTO todo (id, todo, done) VALUES (1, 'initial todo', TRUE)`); err != nil {
+			return fmt.Errorf("failed to insert initial todo: %w", err)
+		}
+		// Keep the SERIAL sequence aligned after explicitly inserting id = 1.
+		if _, err := db.Exec(`SELECT setval(pg_get_serial_sequence('todo', 'id'), COALESCE((SELECT MAX(id) FROM todo), 1), true)`); err != nil {
+			return fmt.Errorf("failed to sync todo id sequence: %w", err)
+		}
+	}
+
+	return nil
+}
+
 func main() {
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -189,18 +299,15 @@ func main() {
 	)
 	Db = connectWithRetry(connStr)
 	defer Db.Close()
-	if _, err := Db.Exec("CREATE TABLE IF NOT EXISTS todo (id SERIAL PRIMARY KEY, todo TEXT)"); err != nil {
-		log.Fatalf("Failed to create table: %v", err)
+	if err := initializeTables(Db); err != nil {
+		log.Fatalf("Failed to initialize tables: %v", err)
 	}
-	if _, err := Db.Exec("INSERT INTO todo (id, todo) VALUES (1, 'initial todo') ON CONFLICT (id) DO NOTHING"); err != nil {
-		log.Fatalf("Failed to seed todo: %v", err)
-	}
-
 	mux := http.NewServeMux()
 
 	mux.Handle("GET /todo", handleGet())
 	mux.Handle("POST /todo", handlePost())
 	mux.Handle("GET /health", healthHandler())
+	mux.Handle("PUT /todo/{id}", handlePut())
 
 	fmt.Printf("Server started in port: %s\n", port)
 	http.ListenAndServe(fmt.Sprintf(":%s", port), SimpleLogger(mux))

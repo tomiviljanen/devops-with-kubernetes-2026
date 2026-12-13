@@ -74,6 +74,16 @@
             }
         }
 
+        function markDone(id) {
+            fetch(`/todo/${id}`, {
+                method: 'PUT'
+            }).then(() => {
+                location.reload();
+            }).catch(err => {
+                console.error(err);
+            });
+        }
+
         function breakApp() {
             fetch('/break').then(() => {
                 location.reload();
@@ -94,7 +104,11 @@
     <div id="todo-container">
         {{range .Todos}}
         <div id="todo-item">
-            {{.}}
+            <span>{{.Todo}}{{if .Done}} (Done){{end}}</span>
+            {{if not .Done}}
+            <button data-id="{{.ID}}" onclick="markDone(this.dataset.id)">Mark done</button>
+            {{end}}
+
         </div>
         {{end}}
     </div>

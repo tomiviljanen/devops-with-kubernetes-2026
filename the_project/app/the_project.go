@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"cmp"
+	"encoding/json"
 	"fmt"
 	"html/template"
 	"io"
@@ -102,7 +103,7 @@ func filter[T any](ss []T, test func(T) bool) (ret []T) {
 	return
 }
 
-func getTodos() []string {
+func getTodos() []Todo {
 	resp, err := http.Get(todoUrl)
 	if err != nil {
 		log.Fatal(err)
@@ -110,12 +111,12 @@ func getTodos() []string {
 
 	defer resp.Body.Close()
 
-	bytes, err := io.ReadAll(resp.Body)
-	if err != nil {
-		log.Fatal(err)
+	var todos []Todo
+	if err := json.NewDecoder(resp.Body).Decode(&todos); err != nil {
+		log.Printf("Error decoding todos JSON: %v", err)
+		return []Todo{}
 	}
-	todos := strings.Split(string(bytes), "\n")
-	return filter(todos, func(s string) bool { return strings.TrimSpace(s) != "" })
+	return todos
 }
 
 func initTemplates(location string) *template.Template {
@@ -130,9 +131,15 @@ func initTemplates(location string) *template.Template {
 	return tmpl
 }
 
+type Todo struct {
+	ID   int    `json:"id"`
+	Todo string `json:"todo"`
+	Done bool   `json:"done"`
+}
+
 type PageData struct {
 	Port  string
-	Todos []string
+	Todos []Todo
 }
 
 func indexHandler(w http.ResponseWriter, r *http.Request) {
@@ -205,6 +212,39 @@ func handleProject() http.Handler {
 	})
 }
 
+func handlePut() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPut {
+			id := r.PathValue("id")
+			if id == "" {
+				http.Error(w, "Missing todo id", http.StatusBadRequest)
+				return
+			}
+
+			targetURL := fmt.Sprintf("%s/%s", strings.TrimRight(todoUrl, "/"), id)
+			req, err := http.NewRequestWithContext(r.Context(), http.MethodPut, targetURL, nil)
+			if err != nil {
+				log.Printf("Error creating request to backend: %v", err)
+				http.Error(w, "Error creating request to backend", http.StatusInternalServerError)
+				return
+			}
+
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				log.Printf("Error forwarding to backend: %v", err)
+				http.Error(w, "Error forwarding to backend", http.StatusInternalServerError)
+				return
+			}
+			defer resp.Body.Close()
+
+			w.WriteHeader(resp.StatusCode)
+			io.Copy(w, resp.Body)
+		} else {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	})
+}
+
 func breakHandler(w http.ResponseWriter, r *http.Request) {
 	log.Println("Breaking the app...")
 	broken = true
@@ -235,6 +275,7 @@ func main() {
 	http.Handle("/", SimpleLogger(http.HandlerFunc(indexHandler)))
 	http.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.Dir("./static"))))
 	http.Handle("/todo", handleProject())
+	http.Handle("/todo/{id}", handlePut())
 	http.Handle("/break", http.HandlerFunc(breakHandler))
 	http.Handle("/health", healthHandler())
 
