@@ -15,10 +15,12 @@ import (
 	"unicode/utf8"
 
 	_ "github.com/lib/pq" // To register the driver.
+	"github.com/nats-io/nats.go"
 )
 
 var (
 	Db *sql.DB
+	Nc *nats.Conn
 )
 
 // LogEntry defines the structure of your JSON log output.
@@ -136,6 +138,8 @@ func handlePost() http.Handler {
 			http.Error(w, "Could not save todo", http.StatusInternalServerError)
 			return
 		}
+		Nc.Publish("todos", []byte("created todo"))
+
 		w.WriteHeader(http.StatusCreated)
 		w.Write([]byte("Todo added successfully\n"))
 	})
@@ -165,6 +169,8 @@ func handlePut() http.Handler {
 			http.Error(w, "Todo not found", http.StatusNotFound)
 			return
 		}
+
+		Nc.Publish("todos", []byte("updated todo with id: "+id))
 
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte("Todo updated successfully\n"))
@@ -302,6 +308,12 @@ func main() {
 	if err := initializeTables(Db); err != nil {
 		log.Fatalf("Failed to initialize tables: %v", err)
 	}
+
+	nc, err := nats.Connect("nats://my-nats.nats.svc.cluster.local:4222")
+	if err != nil {
+		log.Fatal("Could not connect to nats")
+	}
+	Nc = nc
 	mux := http.NewServeMux()
 
 	mux.Handle("GET /todo", handleGet())

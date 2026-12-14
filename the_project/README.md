@@ -8,6 +8,8 @@
 - `k3d image import the_project`
 - `docker build -t backend ./backend/`
 - `k3d image import backend`
+- `docker build -t broadcaster ./broadcaster/`
+- `k3d image import broadcaster`
 - `kubectl apply -f manifests/`
 - `kubectl logs -f <pod-name>`
 - Make sure shared resources are applied from root directory `kubectl apply -f shared/`
